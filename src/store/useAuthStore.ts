@@ -1,6 +1,7 @@
 import { createMMKV } from "react-native-mmkv";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { resetPushRegistration } from "@/features/notifications/services/pushRegistration";
 import { tokenStorage } from "@/services/api/token";
 import { clearPinCode } from "@/services/security/pin";
 import { clientPersister, queryClient } from "@/core/queryClient";
@@ -41,6 +42,7 @@ export const useAuthStore = create<AuthState>()(
       },
       logout: async () => {
         tokenStorage.incrementSessionGeneration();
+        resetPushRegistration();
         await tokenStorage.clearTokens();
         await clearPinCode();
         useSecurityStore.getState().reset();

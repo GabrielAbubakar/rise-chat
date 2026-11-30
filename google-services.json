@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "744137942797",
+    "project_id": "rise-chat-caa5b",
+    "storage_bucket": "rise-chat-caa5b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:744137942797:android:7a0ba24ed8b4af95223244",
+        "android_client_info": {
+          "package_name": "com.gabrielabubakar.risechat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCQOYapiCb673yiTKcdOtQcPgs4D9q955M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
