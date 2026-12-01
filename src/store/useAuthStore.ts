@@ -2,6 +2,7 @@ import { clientPersister, queryClient } from "@/core/queryClient";
 import { useChatDraftsStore } from "@/features/chats/store/useChatDraftsStore";
 import { useChatOutboxStore } from "@/features/chats/store/useChatOutboxStore";
 import { abortAllUploads } from "@/features/media/services/uploadService";
+import { resetPushRegistration } from "@/features/notifications/services/pushRegistration";
 import { tokenStorage } from "@/services/api/token";
 import { clearPinCode } from "@/services/security/pin";
 import { createMMKV } from "react-native-mmkv";
@@ -49,6 +50,7 @@ export const useAuthStore = create<AuthState>()(
         // and upload from this session is discarded, then detach all private
         // UI/cache/local state. Nothing below can be blocked by native storage.
         tokenStorage.endSession();
+        resetPushRegistration();
         abortAllUploads();
         queryClient.clear();
         useChatDraftsStore.getState().clearActiveSession();
