@@ -1,4 +1,5 @@
 import { useLogout } from "@/features/auth/hooks/useAuth";
+import { unregisterPushDevice } from "@/features/notifications";
 import { tokenStorage } from "@/services/api/token";
 import { Avatar, BaseText, BaseTouchableOpacity } from "@/shared/components";
 import { showApiErrorToast, showSuccessToast } from "@/shared/utils";
@@ -37,6 +38,8 @@ export function SettingsScreen() {
   const handleLogout = async () => {
     const refreshToken = await tokenStorage.getRefreshToken();
     if (refreshToken) {
+      // Unregister while the access token is still valid (best-effort, bounded)
+      await unregisterPushDevice();
       logoutApi({ refreshToken });
     } else {
       await useAuthStore.getState().logout();

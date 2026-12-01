@@ -1,5 +1,5 @@
+import { useSessionMutation } from "@/core/useSessionMutation";
 import {
-  useMutation,
   UseMutationOptions,
   useQuery,
   UseQueryOptions,
@@ -19,9 +19,9 @@ export const useMatchContacts = (
     MatchContactsDto
   >,
 ) => {
-  return useMutation({
-    mutationFn: chatsApi.matchContacts,
+  return useSessionMutation({
     ...options,
+    mutationFn: chatsApi.matchContacts,
   });
 };
 
@@ -30,9 +30,9 @@ export const useSearchUsers = (
   options?: Partial<UseQueryOptions<UserSearchResponseDto, Error>>,
 ) => {
   return useQuery({
+    ...options,
     queryKey: chatsKeys.search(params.q),
     queryFn: () => chatsApi.searchUsers(params),
     enabled: params.q.length >= 3 && (options?.enabled ?? true),
-    ...options,
   });
 };

@@ -1,4 +1,5 @@
-import { useMutation, UseMutationOptions } from "@tanstack/react-query";
+import { useSessionMutation } from "@/core/useSessionMutation";
+import { UseMutationOptions } from "@tanstack/react-query";
 import { mediaApi } from "../api";
 import { CreateMediaUploadDto, CreateMediaUploadResponseDto, MediaAssetResponseDto } from "../types";
 
@@ -9,17 +10,17 @@ export const mediaKeys = {
 export const useCreateMediaUpload = (
   options?: UseMutationOptions<CreateMediaUploadResponseDto, Error, CreateMediaUploadDto>
 ) => {
-  return useMutation({
-    mutationFn: mediaApi.createUpload,
+  return useSessionMutation({
     ...options,
+    mutationFn: mediaApi.createUpload,
   });
 };
 
 export const useCompleteMediaUpload = (
   options?: UseMutationOptions<MediaAssetResponseDto, Error, string>
 ) => {
-  return useMutation({
-    mutationFn: mediaApi.completeUpload,
+  return useSessionMutation({
     ...options,
+    mutationFn: mediaApi.completeUpload,
   });
 };
