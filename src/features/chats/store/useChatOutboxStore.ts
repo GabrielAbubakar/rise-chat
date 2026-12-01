@@ -1,6 +1,12 @@
+import { ConfirmedVia } from "@/core/analytics";
 import { UploadStage } from "@/features/media/services/uploadService";
 import { createMMKV } from "react-native-mmkv";
 import { create } from "zustand";
+import {
+  SendFailure,
+  trackOutboxTransition,
+  trackSendAttempted,
+} from "../analytics/messageLifecycle";
 import { SelectedAttachment } from "../components";
 
 const storage = createMMKV({ id: "chat-outbox-storage" });
@@ -23,6 +29,23 @@ export interface OutboxEntry {
   error?: string;
   /** Set on hydration when the app was terminated while this send was pending. */
   interrupted?: boolean;
+  /** Analytics: 1 for the first attempt, incremented by each accepted Retry. */
+  attemptNumber?: number;
+  /** Analytics: this operation failed or was interrupted at least once. */
+  hadFailure?: boolean;
+  /** Analytics: conversation type at send time, if known. */
+  conversationType?: "direct" | "group";
+}
+
+export interface OutboxStatusUpdates {
+  uploadedMediaId?: string;
+  clientUploadId?: string;
+  uploadStage?: OutboxUploadStage;
+  error?: string;
+  /** Which path observed the confirmation (analytics only, not persisted). */
+  confirmedVia?: ConfirmedVia;
+  /** Why the send failed (analytics only, not persisted). */
+  failure?: SendFailure;
 }
 
 interface ChatOutboxStoreState {
@@ -31,12 +54,7 @@ interface ChatOutboxStoreState {
   updateOutboxStatus: (
     clientMessageId: string,
     status: "pending" | "failed" | "sent",
-    updates?: {
-      uploadedMediaId?: string;
-      clientUploadId?: string;
-      uploadStage?: OutboxUploadStage;
-      error?: string;
-    },
+    updates?: OutboxStatusUpdates,
   ) => void;
   removeOutboxEntry: (clientMessageId: string) => void;
   getOutboxEntry: (clientMessageId: string) => OutboxEntry | undefined;
@@ -104,23 +122,27 @@ export const useChatOutboxStore = create<ChatOutboxStoreState>((set, get) => ({
   entries: loadInitialOutbox(),
 
   addOutboxEntry: (entry: OutboxEntry) => {
+    const withAttempt: OutboxEntry = {
+      ...entry,
+      attemptNumber: entry.attemptNumber ?? 1,
+    };
     set((state) => {
-      const nextEntries = { ...state.entries, [entry.clientMessageId]: entry };
+      const nextEntries = {
+        ...state.entries,
+        [entry.clientMessageId]: withAttempt,
+      };
       persistOutbox(nextEntries);
       return { entries: nextEntries };
     });
+    trackSendAttempted(withAttempt);
   },
 
   updateOutboxStatus: (
     clientMessageId: string,
     status: "pending" | "failed" | "sent",
-    updates?: {
-      uploadedMediaId?: string;
-      clientUploadId?: string;
-      uploadStage?: OutboxUploadStage;
-      error?: string;
-    },
+    updates?: OutboxStatusUpdates,
   ) => {
+    let transition = null as [OutboxEntry, OutboxEntry] | null;
     set((state) => {
       const existing = state.entries[clientMessageId];
       if (!existing) return state;
@@ -129,9 +151,19 @@ export const useChatOutboxStore = create<ChatOutboxStoreState>((set, get) => ({
       // turn a delivered message back into a failed one.
       if (existing.status === "sent" && status !== "sent") return state;
 
+      const isRetry = existing.status === "failed" && status === "pending";
       const updated: OutboxEntry = {
         ...existing,
         status,
+        attemptNumber: isRetry
+          ? (existing.attemptNumber ?? 1) + 1
+          : existing.attemptNumber,
+        hadFailure:
+          existing.hadFailure ||
+          existing.interrupted ||
+          existing.status === "failed" ||
+          status === "failed" ||
+          undefined,
         // A new attempt in this process supersedes the interruption
         interrupted: status === "pending" ? undefined : existing.interrupted,
         clientUploadId: updates?.clientUploadId ?? existing.clientUploadId,
@@ -142,8 +174,16 @@ export const useChatOutboxStore = create<ChatOutboxStoreState>((set, get) => ({
 
       const nextEntries = { ...state.entries, [clientMessageId]: updated };
       persistOutbox(nextEntries);
+      transition = [existing, updated];
       return { entries: nextEntries };
     });
+    if (transition) {
+      const [prev, next] = transition;
+      trackOutboxTransition(prev, next, {
+        confirmedVia: updates?.confirmedVia,
+        failure: updates?.failure,
+      });
+    }
   },
 
   removeOutboxEntry: (clientMessageId: string) => {

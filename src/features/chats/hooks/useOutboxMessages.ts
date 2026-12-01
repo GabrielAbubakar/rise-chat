@@ -137,7 +137,9 @@ export function useOutboxMessages(
   );
 
   useEffect(() => {
-    confirmedIds.forEach((id) => updateOutboxStatus(id, "sent"));
+    confirmedIds.forEach((id) =>
+      updateOutboxStatus(id, "sent", { confirmedVia: "history" }),
+    );
   }, [confirmedIds, updateOutboxStatus]);
 
   return messages;

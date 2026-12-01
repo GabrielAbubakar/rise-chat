@@ -1,3 +1,6 @@
+import { track } from "@/core/analytics";
+import { attachmentMessageType } from "../analytics/messageLifecycle";
+import { useChatScreenAnalytics } from "../analytics/useChatScreenAnalytics";
 import { useGetMe } from "@/features/settings/hooks/useProfile";
 import {
   BaseButton,
@@ -113,7 +116,18 @@ export function ChatDetailScreen({ id, search }: ChatDetailScreenProps) {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    error: messagesError,
+    errorUpdateCount: messagesErrorCount,
+    isFetchNextPageError,
+    isRefetchError,
   } = useConversationMessages(conversationId);
+
+  useChatScreenAnalytics(conversationDetail?.type, {
+    error: messagesError,
+    errorUpdateCount: messagesErrorCount,
+    isFetchNextPageError,
+    isRefetchError,
+  });
 
   const sendMessageMutation = useSendMessage(conversationId);
   const { mutate: markRead } = useMarkRead(conversationId);
@@ -293,6 +307,7 @@ export function ChatDetailScreen({ id, search }: ChatDetailScreenProps) {
     sendTypingStop,
     replyToMessageId: activeReplyTarget?.id ?? null,
     onReplyConsumed: clearReply,
+    conversationType: conversationDetail?.type,
     onMessageSent: () => {
       // Give the list a brief moment to process the optimistic update, then scroll down
       setTimeout(() => {
@@ -329,6 +344,10 @@ export function ChatDetailScreen({ id, search }: ChatDetailScreenProps) {
           );
           return;
         }
+        track("attachment_selected", {
+          message_type: attachmentMessageType(asset.mimeType, asset.uri),
+          source: "library",
+        });
         handleSelectAttachment(
           asset.uri,
           asset.fileName || undefined,
@@ -363,6 +382,10 @@ export function ChatDetailScreen({ id, search }: ChatDetailScreenProps) {
           );
           return;
         }
+        track("attachment_selected", {
+          message_type: attachmentMessageType(doc.mimeType, doc.name),
+          source: "files",
+        });
         handleSelectAttachment(
           doc.uri,
           doc.name,

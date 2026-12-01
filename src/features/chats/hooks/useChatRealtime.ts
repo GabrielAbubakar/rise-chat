@@ -116,7 +116,9 @@ export function useChatRealtime(conversationId: string, targetUserId?: string) {
         if (payload.clientMessageId) {
           useChatOutboxStore
             .getState()
-            .updateOutboxStatus(payload.clientMessageId, "sent");
+            .updateOutboxStatus(payload.clientMessageId, "sent", {
+              confirmedVia: "socket",
+            });
         }
         queryClient.invalidateQueries({
           queryKey: chatsKeys.list(),

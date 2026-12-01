@@ -2,6 +2,11 @@ import {
   assertSetupInSession,
   cancelQueriesInSession,
 } from "@/core/sessionQueries";
+import {
+  getAnalyticsUserId,
+  MessageAction,
+  track,
+} from "@/core/analytics";
 import { useSessionMutation } from "@/core/useSessionMutation";
 import { tokenStorage } from "@/services/api/token";
 import { useGetMe } from "@/features/settings/hooks/useProfile";
@@ -40,6 +45,19 @@ export interface MessageMutationContext {
  * await in its setup (R4), so work started before a logout/login never writes
  * into (or rolls back) the new session's cache.
  */
+/** Wraps a message request so the action is reported once the API confirms it. */
+function tracked<TVars>(
+  run: (vars: TVars) => Promise<MessageResponseDto>,
+  action: (vars: TVars) => MessageAction,
+): (vars: TVars) => Promise<MessageResponseDto> {
+  return async (vars) => {
+    const ownerId = getAnalyticsUserId();
+    const result = await run(vars);
+    track("message_action_completed", { action: action(vars) }, { ownerId });
+    return result;
+  };
+}
+
 function useOptimisticMessageMutation<TVars extends { messageId: string }>(
   conversationId: string,
   mutationFn: (vars: TVars) => Promise<MessageResponseDto>,
@@ -112,8 +130,11 @@ export const useUpdateMessage = (
 ) =>
   useOptimisticMessageMutation<EditMessageVariables>(
     conversationId,
-    ({ messageId, ...data }) =>
-      chatsApi.updateMessage(conversationId, messageId, data),
+    tracked<EditMessageVariables>(
+      ({ messageId, ...data }) =>
+        chatsApi.updateMessage(conversationId, messageId, data),
+      () => "edit",
+    ),
     (message, { text }) => ({
       ...message,
       text,
@@ -138,7 +159,10 @@ export const useDeleteMessage = (
 ) =>
   useOptimisticMessageMutation<DeleteMessageVariables>(
     conversationId,
-    ({ messageId }) => chatsApi.deleteMessage(conversationId, messageId),
+    tracked<DeleteMessageVariables>(
+      ({ messageId }) => chatsApi.deleteMessage(conversationId, messageId),
+      () => "delete",
+    ),
     (message) => ({
       ...message,
       deletedAt: new Date().toISOString(),
@@ -170,10 +194,13 @@ export const useReactToMessage = (
 
   return useOptimisticMessageMutation<ReactToMessageVariables>(
     conversationId,
-    ({ messageId, emoji }) =>
-      emoji
-        ? chatsApi.addReaction(conversationId, messageId, { emoji })
-        : chatsApi.removeReaction(conversationId, messageId),
+    tracked<ReactToMessageVariables>(
+      ({ messageId, emoji }) =>
+        emoji
+          ? chatsApi.addReaction(conversationId, messageId, { emoji })
+          : chatsApi.removeReaction(conversationId, messageId),
+      ({ emoji }) => (emoji ? "reaction_set" : "reaction_removed"),
+    ),
     userId
       ? (message, { emoji }) => {
           const others = (message.reactions ?? []).filter(

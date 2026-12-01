@@ -1,3 +1,4 @@
+import { countBucket, getAnalyticsUserId, track } from "@/core/analytics";
 import { useSessionMutation } from "@/core/useSessionMutation";
 import {
   UseMutationOptions,
@@ -24,7 +25,20 @@ export const useCreateGroup = (
   const queryClient = useQueryClient();
   return useSessionMutation({
     ...options,
-    mutationFn: chatsApi.createGroup,
+    mutationFn: async (data: CreateGroupConversationDto) => {
+      const ownerId = getAnalyticsUserId();
+      const group = await chatsApi.createGroup(data);
+      // A group create always yields a new conversation.
+      track(
+        "conversation_creation_confirmed",
+        {
+          conversation_type: "group",
+          member_count_bucket: countBucket(group.participants?.length ?? 0),
+        },
+        { ownerId },
+      );
+      return group;
+    },
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: chatsKeys.list() });
       if (options?.onSuccess) options.onSuccess(...args);
@@ -102,7 +116,16 @@ export const useAddGroupMembers = (
   const queryClient = useQueryClient();
   return useSessionMutation({
     ...options,
-    mutationFn: (data) => chatsApi.addGroupMembers(conversationId, data),
+    mutationFn: async (data: AddGroupMembersDto) => {
+      const ownerId = getAnalyticsUserId();
+      const group = await chatsApi.addGroupMembers(conversationId, data);
+      track(
+        "group_member_added",
+        { member_count_bucket: countBucket(data.participantIds.length) },
+        { ownerId },
+      );
+      return group;
+    },
     onSuccess: (...args) => {
       queryClient.invalidateQueries({
         queryKey: chatsKeys.detail(conversationId),
@@ -181,7 +204,11 @@ export const useLeaveGroup = (
   const queryClient = useQueryClient();
   return useSessionMutation({
     ...options,
-    mutationFn: () => chatsApi.leaveGroup(conversationId),
+    mutationFn: async () => {
+      const ownerId = getAnalyticsUserId();
+      await chatsApi.leaveGroup(conversationId);
+      track("group_left", {}, { ownerId });
+    },
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: chatsKeys.list() });
       queryClient.invalidateQueries({
