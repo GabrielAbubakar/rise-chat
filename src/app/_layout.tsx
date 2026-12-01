@@ -1,3 +1,4 @@
+import { usePushRegistration } from "@/features/notifications";
 import { AppProviders } from "@core/providers";
 import { toastConfig } from "@shared/components";
 import { useAppReady, useProtectedRoute } from "@shared/hooks";
@@ -26,6 +27,9 @@ function RootLayoutNav() {
 
   // Enforce global routing based on authentication state
   useProtectedRoute(isAppReady);
+
+  // Register this device's Expo push token while signed in
+  usePushRegistration(isAppReady);
 
   useEffect(() => {
     if (isAppReady) {
