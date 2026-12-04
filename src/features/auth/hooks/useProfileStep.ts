@@ -1,10 +1,11 @@
+import { track } from "@/core/analytics";
 import { MAX_MEDIA_SIZE_BYTES, uploadMedia } from "@/features/media/services";
 import { useSetAvatar } from "@/features/settings/hooks/useProfile";
 import { showApiErrorToast } from "@/shared/utils";
 import { useAppStore } from "@/store";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useUpdateProfile } from "./useAuth";
 
 export type AvatarStage =
@@ -32,6 +33,11 @@ export function useProfileStep() {
     (state) => state.setHasSeenOnboarding,
   );
   const setAvatarMutation = useSetAvatar();
+
+  // Entering the required profile setup (once per mount of this step).
+  useEffect(() => {
+    track("onboarding_started", {});
+  }, []);
 
   const pickImage = async () => {
     try {
@@ -73,6 +79,8 @@ export function useProfileStep() {
   const { mutate: updateProfile, isPending: isUpdatingProfile } =
     useUpdateProfile({
       onSuccess: () => {
+        // Skipping the optional photo is still a completed setup.
+        track("onboarding_completed", { has_avatar: photoAsset !== null });
         setHasSeenOnboarding(true);
         router.replace("/(tabs)/chats");
       },

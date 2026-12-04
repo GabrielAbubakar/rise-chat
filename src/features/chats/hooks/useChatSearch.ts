@@ -1,3 +1,4 @@
+import { countBucket, track } from "@/core/analytics";
 import { useEffect, useMemo, useState } from "react";
 import { MessageResponseDto } from "../types";
 
@@ -41,6 +42,22 @@ export function useChatSearch({
       onScrollToIndex(matchingIndices[0]);
     }
   }, [matchingIndices, onScrollToIndex]);
+
+  // search_completed once the query settles, with buckets only (never the
+  // query text). Typing resets the timer, so keystrokes do not each emit.
+  const settledQueryLength = searchQuery.trim().length;
+  const resultCount = matchingIndices.length;
+  useEffect(() => {
+    if (settledQueryLength === 0) return;
+    const timer = setTimeout(() => {
+      track("search_completed", {
+        search_scope: "conversation",
+        result_count_bucket: countBucket(resultCount),
+        query_length_bucket: countBucket(settledQueryLength),
+      });
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [settledQueryLength, resultCount, searchQuery]);
 
   const handlePrevMatch = () => {
     if (matchingIndices.length === 0) return;

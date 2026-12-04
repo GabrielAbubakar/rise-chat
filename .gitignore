@@ -47,5 +47,6 @@ example
 # env file
 .env
 
-# Firebase config (provided on EAS via GOOGLE_SERVICES_JSON file env var)
+# Firebase config (provided on EAS via GOOGLE_SERVICES_JSON / GOOGLE_SERVICE_INFO_PLIST file env vars)
 google-services.json
+GoogleService-Info.plist

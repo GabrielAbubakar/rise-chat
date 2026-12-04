@@ -1,7 +1,12 @@
+import { initAnalytics } from "@/core/analytics";
 import { usePushRegistration } from "@/features/notifications";
 import { AppProviders } from "@core/providers";
 import { toastConfig } from "@shared/components";
-import { useAppReady, useProtectedRoute } from "@shared/hooks";
+import {
+  useAnalyticsTracking,
+  useAppReady,
+  useProtectedRoute,
+} from "@shared/hooks";
 import { useThemeStore } from "@store";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -16,6 +21,7 @@ import { COLOR_SCHEMES } from "../shared/constants/themes";
 import "../global.css";
 
 SplashScreen.preventAutoHideAsync();
+initAnalytics();
 
 function RootLayoutNav() {
   const { colorScheme, setColorScheme } = useColorScheme();
@@ -27,6 +33,9 @@ function RootLayoutNav() {
 
   // Enforce global routing based on authentication state
   useProtectedRoute(isAppReady);
+
+  // app_opened, analytics identity and screen_viewed
+  useAnalyticsTracking(isAppReady);
 
   // Register this device's Expo push token while signed in
   usePushRegistration(isAppReady);

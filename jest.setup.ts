@@ -74,3 +74,14 @@ jest.mock("@shopify/react-native-skia", () => {
     },
   };
 });
+
+// @react-native-firebase/analytics mock (no native module under Jest).
+// Tests that assert on events import these fns from the mocked module.
+jest.mock("@react-native-firebase/analytics", () => ({
+  getAnalytics: jest.fn(() => ({})),
+  logEvent: jest.fn(),
+  setUserId: jest.fn(() => Promise.resolve()),
+  resetAnalyticsData: jest.fn(() => Promise.resolve()),
+  setAnalyticsCollectionEnabled: jest.fn(() => Promise.resolve()),
+  setDefaultEventParameters: jest.fn(() => Promise.resolve()),
+}));

@@ -1,3 +1,4 @@
+import { resetIdentity, track } from "@/core/analytics";
 import { clientPersister, queryClient } from "@/core/queryClient";
 import { useChatDraftsStore } from "@/features/chats/store/useChatDraftsStore";
 import { useChatOutboxStore } from "@/features/chats/store/useChatOutboxStore";
@@ -57,6 +58,12 @@ export const useAuthStore = create<AuthState>()(
         useChatOutboxStore.getState().clearActiveSession();
         useSecurityStore.getState().reset();
         set({ isAuthenticated: false });
+
+        // Local sign-out is done. Report it while the analytics identity is
+        // still the old account, then reset it so nothing later (including
+        // late async events from this session) is attributed to it.
+        track("logout_completed", {});
+        resetIdentity();
 
         // Phase 2 — native cleanup. Each step runs independently so one failure
         // can't skip the others. The credential and PIN deletes go through the

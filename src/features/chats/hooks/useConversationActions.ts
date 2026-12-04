@@ -1,3 +1,8 @@
+import {
+  ConversationSetting,
+  getAnalyticsUserId,
+  track,
+} from "@/core/analytics";
 import { useSessionMutation } from "@/core/useSessionMutation";
 import { profileKeys, useGetMe } from "@/features/settings/hooks/useProfile";
 import { ProfileResponseDto } from "@/features/settings/types";
@@ -35,6 +40,22 @@ import {
 import { tokenStorage } from "@/services/api/token";
 import { useOptimisticMutation } from "./useOptimisticMutation";
 import { isConfirmedMessage } from "./useOutboxMessages";
+
+/**
+ * Runs a conversation-setting request and reports the change only once the
+ * API confirms it, attributed to the account that started it.
+ */
+function trackSettingChange<T>(
+  run: () => Promise<T>,
+  setting: ConversationSetting,
+  enabled: boolean,
+): Promise<T> {
+  const ownerId = getAnalyticsUserId();
+  return run().then((result) => {
+    track("conversation_setting_changed", { setting, enabled }, { ownerId });
+    return result;
+  });
+}
 
 export const useCreateDirectConversation = (
   options?: UseMutationOptions<
@@ -209,7 +230,9 @@ export const useSendMessage = (
       );
       useChatOutboxStore
         .getState()
-        .updateOutboxStatus(variables.clientMessageId, "sent");
+        .updateOutboxStatus(variables.clientMessageId, "sent", {
+          confirmedVia: "api",
+        });
       queryClient.invalidateQueries({ queryKey: chatsKeys.list() });
       if (options?.onSuccess) {
         options.onSuccess(realMsg, variables, context, mutation);
@@ -246,6 +269,7 @@ export const useSendMessage = (
         .getState()
         .updateOutboxStatus(variables.clientMessageId, "failed", {
           error: err?.message || "Failed to send message",
+          failure: { stage: "message_submission", error: err },
         });
 
       if (options?.onError) {
@@ -315,7 +339,12 @@ export const usePinConversation = (
   >,
 ) => {
   return useOptimisticMutation<ConversationSettingsResponseDto, void>({
-    mutationFn: () => chatsApi.pinConversation(conversationId),
+    mutationFn: () =>
+      trackSettingChange(
+        () => chatsApi.pinConversation(conversationId),
+        "pin",
+        true,
+      ),
     onMutate: (qc, userId) =>
       optimisticallyTogglePin(qc, userId, conversationId, true),
     errorMessage: "Pin was unsuccessful",
@@ -334,7 +363,12 @@ export const useUnpinConversation = (
   >,
 ) => {
   return useOptimisticMutation<ConversationSettingsResponseDto, void>({
-    mutationFn: () => chatsApi.unpinConversation(conversationId),
+    mutationFn: () =>
+      trackSettingChange(
+        () => chatsApi.unpinConversation(conversationId),
+        "pin",
+        false,
+      ),
     onMutate: (qc, userId) =>
       optimisticallyTogglePin(qc, userId, conversationId, false),
     errorMessage: "Unpin was unsuccessful",
@@ -353,7 +387,12 @@ export const useArchiveConversation = (
   >,
 ) => {
   return useOptimisticMutation<ConversationSettingsResponseDto, void>({
-    mutationFn: () => chatsApi.archiveConversation(conversationId),
+    mutationFn: () =>
+      trackSettingChange(
+        () => chatsApi.archiveConversation(conversationId),
+        "archive",
+        true,
+      ),
     onMutate: (qc, userId) =>
       optimisticallyArchive(qc, userId, conversationId),
     errorMessage: "Archive was unsuccessful",
@@ -376,7 +415,12 @@ export const useUnarchiveConversation = (
   >,
 ) => {
   return useOptimisticMutation<ConversationSettingsResponseDto, void>({
-    mutationFn: () => chatsApi.unarchiveConversation(conversationId),
+    mutationFn: () =>
+      trackSettingChange(
+        () => chatsApi.unarchiveConversation(conversationId),
+        "archive",
+        false,
+      ),
     onMutate: (qc, userId) =>
       optimisticallyUnarchive(qc, userId, conversationId),
     errorMessage: "Unarchive was unsuccessful",
@@ -403,7 +447,11 @@ export const useMuteConversation = (
     MuteConversationDto
   >({
     mutationFn: (data: MuteConversationDto) =>
-      chatsApi.muteConversation(conversationId, data),
+      trackSettingChange(
+        () => chatsApi.muteConversation(conversationId, data),
+        "mute",
+        true,
+      ),
     onMutate: (qc, userId) =>
       optimisticallyToggleMute(qc, userId, conversationId, true),
     errorMessage: "Muting was unsuccessful",
@@ -422,7 +470,12 @@ export const useUnmuteConversation = (
   >,
 ) => {
   return useOptimisticMutation<ConversationSettingsResponseDto, void>({
-    mutationFn: () => chatsApi.unmuteConversation(conversationId),
+    mutationFn: () =>
+      trackSettingChange(
+        () => chatsApi.unmuteConversation(conversationId),
+        "mute",
+        false,
+      ),
     onMutate: (qc, userId) =>
       optimisticallyToggleMute(qc, userId, conversationId, false),
     errorMessage: "Unmuting was unsuccessful",
@@ -438,7 +491,12 @@ export const useFavoriteConversation = (
   const queryClient = useQueryClient();
   return useSessionMutation({
     ...options,
-    mutationFn: () => chatsApi.favoriteConversation(conversationId),
+    mutationFn: () =>
+      trackSettingChange(
+        () => chatsApi.favoriteConversation(conversationId),
+        "favourite",
+        true,
+      ),
     onSuccess: (...args) => {
       queryClient.invalidateQueries({
         queryKey: chatsKeys.detail(conversationId),
@@ -456,7 +514,12 @@ export const useUnfavoriteConversation = (
   const queryClient = useQueryClient();
   return useSessionMutation({
     ...options,
-    mutationFn: () => chatsApi.unfavoriteConversation(conversationId),
+    mutationFn: () =>
+      trackSettingChange(
+        () => chatsApi.unfavoriteConversation(conversationId),
+        "favourite",
+        false,
+      ),
     onSuccess: (...args) => {
       queryClient.invalidateQueries({
         queryKey: chatsKeys.detail(conversationId),

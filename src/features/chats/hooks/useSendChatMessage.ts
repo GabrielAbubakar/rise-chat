@@ -24,6 +24,8 @@ export interface UseSendChatMessageOptions {
   replyToMessageId?: string | null;
   /** Called once a send has consumed `replyToMessageId`, so the caller can clear it. */
   onReplyConsumed?: () => void;
+  /** Conversation type, for analytics only. */
+  conversationType?: "direct" | "group";
 }
 
 export function useSendChatMessage({
@@ -33,6 +35,7 @@ export function useSendChatMessage({
   onMessageSent,
   replyToMessageId,
   onReplyConsumed,
+  conversationType,
 }: UseSendChatMessageOptions) {
   const queryClient = useQueryClient();
   const { data: user } = useGetMe();
@@ -230,6 +233,7 @@ export function useSendChatMessage({
       replyToMessageId: replyTo,
       status: "pending",
       createdAt: new Date().toISOString(),
+      conversationType,
     };
     addOutboxEntry(outboxEntry);
 
@@ -310,6 +314,7 @@ export function useSendChatMessage({
         showApiErrorToast(error, "Failed to upload attachment");
         updateOutboxStatus(clientMessageId, "failed", {
           error: error?.message || "Upload failed",
+          failure: { stage: "media_upload", error },
         });
         setOptimisticMessageStatus(clientMessageId, "failed");
         setIsUploadingAttachment(false);
@@ -343,6 +348,7 @@ export function useSendChatMessage({
     selectedAttachment,
     replyToMessageId,
     onReplyConsumed,
+    conversationType,
     conversationId,
     currentUserId,
     addOutboxEntry,
@@ -438,6 +444,7 @@ export function useSendChatMessage({
           showApiErrorToast(error, "Failed to upload attachment on retry");
           updateOutboxStatus(clientMessageId, "failed", {
             error: error?.message || "Upload failed",
+            failure: { stage: "media_upload", error },
           });
           setOptimisticMessageStatus(clientMessageId, "failed");
           setIsUploadingAttachment(false);

@@ -1,3 +1,4 @@
+import { countBucket, permissionResultOf, track } from "@/core/analytics";
 import { useQuery } from "@tanstack/react-query";
 import * as Contacts from "expo-contacts/legacy";
 import { chatsApi } from "../api";
@@ -52,7 +53,12 @@ export function useContactDiscovery(isOpen: boolean) {
     queryKey: chatsKeys.contacts(),
     queryFn: async () => {
       // 1. Request permissions if not yet granted
-      const { status } = await Contacts.requestPermissionsAsync();
+      const permission = await Contacts.requestPermissionsAsync();
+      const { status } = permission;
+      track("permission_result", {
+        permission_type: "contacts",
+        result: permissionResultOf(permission),
+      });
       if (status !== "granted") {
         return {
           permissionStatus: status,
@@ -122,6 +128,13 @@ export function useContactDiscovery(isOpen: boolean) {
             matchedUsers.push(...res.matches);
           }
         }
+        // Counts only, never the contact list.
+        track("contact_discovery_completed", {
+          matched_count_bucket: countBucket(matchedUsers.length),
+          unmatched_count_bucket: countBucket(
+            Math.max(phoneNumbers.length - matchedUsers.length, 0),
+          ),
+        });
       } catch (apiErr) {
         console.warn("Contact matching API failed (showing local contacts):", apiErr);
       }
