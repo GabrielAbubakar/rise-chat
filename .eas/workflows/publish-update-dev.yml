@@ -10,6 +10,7 @@ jobs:
     type: update
     environment: preview
     env:
+      APP_ENV: preview
       EXPO_PUBLIC_API_URL: https://chateo-lhuw.onrender.com/v1
       EXPO_PUBLIC_WS_URL: wss://chateo-lhuw.onrender.com/chat
     params:
