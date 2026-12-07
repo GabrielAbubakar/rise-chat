@@ -85,6 +85,7 @@ async function doRegister(): Promise<void> {
   const { data: token } = await Notifications.getExpoPushTokenAsync({
     projectId,
   });
+  console.log("🔔 [Push] Expo push token:", token);
 
   if (lastRegistered?.token === token && lastRegistered.session === session) {
     return;
