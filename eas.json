@@ -9,7 +9,8 @@
       "distribution": "internal",
       "channel": "development",
       "env": {
-        "APP_ENV": "development"
+        "APP_ENV": "development",
+        "EXPO_PUBLIC_APP_ENV": "development"
       }
     },
     "preview": {
@@ -21,14 +22,16 @@
       "env": {
         "APP_ENV": "preview",
         "EXPO_PUBLIC_API_URL": "https://chateo-lhuw.onrender.com/v1",
-        "EXPO_PUBLIC_WS_URL": "wss://chateo-lhuw.onrender.com/chat"
+        "EXPO_PUBLIC_WS_URL": "wss://chateo-lhuw.onrender.com/chat",
+        "EXPO_PUBLIC_APP_ENV": "preview"
       }
     },
     "production": {
       "autoIncrement": true,
       "channel": "production",
       "env": {
-        "APP_ENV": "production"
+        "APP_ENV": "production",
+        "EXPO_PUBLIC_APP_ENV": "production"
       }
     }
   },

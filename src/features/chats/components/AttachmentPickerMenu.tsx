@@ -1,5 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
+import { permissionResultOf, track } from "@/core/analytics";
 import * as ImagePicker from "expo-image-picker";
+import { attachmentMessageType } from "../analytics/messageLifecycle";
 import * as MediaLibrary from "expo-media-library/legacy";
 import { useEffect, useState } from "react";
 import { Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
@@ -39,7 +41,12 @@ export function AttachmentPickerMenu({
 
     const loadRecentPhotos = async () => {
       try {
-        const { status } = await MediaLibrary.requestPermissionsAsync();
+        const permission = await MediaLibrary.requestPermissionsAsync();
+        const { status } = permission;
+        track("permission_result", {
+          permission_type: "photos",
+          result: permissionResultOf(permission),
+        });
         setHasPermission(status === "granted");
 
         if (status === "granted") {
@@ -63,6 +70,10 @@ export function AttachmentPickerMenu({
   const handleLaunchCamera = async () => {
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
+      track("permission_result", {
+        permission_type: "camera",
+        result: permissionResultOf(permission),
+      });
       if (!permission.granted) return;
 
       const result = await ImagePicker.launchCameraAsync({
@@ -73,6 +84,10 @@ export function AttachmentPickerMenu({
 
       if (!result.canceled && result.assets[0]) {
         const photo = result.assets[0];
+        track("attachment_selected", {
+          message_type: attachmentMessageType(photo.mimeType, photo.uri),
+          source: "camera",
+        });
         onSelectPhotoUri(
           photo.uri,
           photo.fileName || "camera_capture.jpg",
@@ -87,6 +102,7 @@ export function AttachmentPickerMenu({
   };
 
   const handleSelectRecentAsset = async (asset: any) => {
+    track("attachment_selected", { message_type: "image", source: "library" });
     try {
       let resolvedUri = asset.uri;
       // On iOS, MediaLibrary returns ph:// URIs. Resolve to local file:// URI

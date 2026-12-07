@@ -8,7 +8,8 @@
     "scheme": "risechat",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/images/ios-icon.png"
+      "icon": "./assets/images/ios-icon.png",
+      "bundleIdentifier": "com.gabrielabubakar.risechat"
     },
     "android": {
       "adaptiveIcon": {
@@ -26,6 +27,15 @@
     },
     "plugins": [
       "expo-router",
+      "@react-native-firebase/app",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "dynamic"
+          }
+        }
+      ],
       [
         "expo-notifications",
         {

@@ -1,3 +1,4 @@
+import { track } from "@/core/analytics";
 import { createMMKV } from "react-native-mmkv";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -56,7 +57,7 @@ const initialSecurity = getInitialSecurityState();
 
 export const useSecurityStore = create<SecurityState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       hasSeenPinPrompt: initialSecurity.hasSeenPinPrompt,
       hasSkippedPinSetup: initialSecurity.hasSkippedPinSetup,
       isPinSet: initialSecurity.isPinSet,
@@ -66,14 +67,26 @@ export const useSecurityStore = create<SecurityState>()(
         set({ hasSeenPinPrompt: true, hasSkippedPinSetup: true }),
       markPinSetupSkipped: () =>
         set({ hasSeenPinPrompt: true, hasSkippedPinSetup: true }),
-      setPinStatus: (status) =>
+      setPinStatus: (status) => {
+        const changed = get().isPinSet !== status;
         set((state) => ({
           isPinSet: status,
           hasSeenPinPrompt: status ? true : state.hasSeenPinPrompt,
           hasSkippedPinSetup: status ? true : state.hasSkippedPinSetup,
-        })),
+        }));
+        // Feature + state only; never the PIN or its hash.
+        if (changed) {
+          track("security_setting_changed", { feature: "pin", enabled: status });
+        }
+      },
       setAppUnlocked: (unlocked) => set({ isAppUnlocked: unlocked }),
-      setBiometricsEnabled: (enabled) => set({ isBiometricsEnabled: enabled }),
+      setBiometricsEnabled: (enabled) => {
+        const changed = get().isBiometricsEnabled !== enabled;
+        set({ isBiometricsEnabled: enabled });
+        if (changed) {
+          track("security_setting_changed", { feature: "biometric", enabled });
+        }
+      },
       reset: () =>
         set({
           hasSeenPinPrompt: false,

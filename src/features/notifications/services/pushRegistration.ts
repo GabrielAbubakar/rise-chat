@@ -1,3 +1,4 @@
+import { describeError, permissionResultOf, track } from "@/core/analytics";
 import { tokenStorage } from "@/services/api/token";
 import { AppError } from "@/shared/utils";
 import Constants from "expo-constants";
@@ -50,6 +51,10 @@ async function hasPermission(): Promise<boolean> {
   if (!existing.canAskAgain) return false;
 
   const requested = await Notifications.requestPermissionsAsync();
+  track("permission_result", {
+    permission_type: "notifications",
+    result: isGranted(requested) ? "granted" : permissionResultOf(requested),
+  });
   return isGranted(requested);
 }
 
@@ -89,6 +94,12 @@ async function doRegister(): Promise<void> {
   try {
     await pushDevicesApi.register(getInstallationId(), { platform, token });
   } catch (e) {
+    if (tokenStorage.getSessionGeneration() === session) {
+      track("push_registration_failed", {
+        platform,
+        error_code: describeError(e).error_code,
+      });
+    }
     if (e instanceof AppError && e.statusCode === 503) {
       console.log("🔕 [Push] Push notifications disabled on server.");
       return;
@@ -100,6 +111,8 @@ async function doRegister(): Promise<void> {
   if (tokenStorage.getSessionGeneration() !== session) return;
 
   lastRegistered = { token, session };
+  // Never includes the push token.
+  track("push_registration_completed", { platform });
   console.log("🔔 [Push] Device registered for push notifications.");
 }
 

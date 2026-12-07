@@ -1,4 +1,11 @@
 import axios from "axios";
+import {
+  describeError,
+  MessageType,
+  now,
+  track,
+  UploadFailureStage,
+} from "@/core/analytics";
 import { generateUUID } from "@/shared/utils";
 import { tokenStorage } from "@/services/api/token";
 import { mediaApi } from "../api";
@@ -155,6 +162,13 @@ function resolveContentTypeAndFilename(
   return { mimeType, fileName };
 }
 
+function uploadMessageType(mimeType: string): MessageType {
+  if (mimeType.startsWith("image/")) return "image";
+  if (mimeType.startsWith("audio/")) return "audio";
+  if (mimeType.startsWith("video/")) return "video";
+  return "document";
+}
+
 /**
  * Reusable media upload service:
  * 1. Validates file size and MIME type against supported boundaries
@@ -199,6 +213,22 @@ export async function uploadMedia(
     }
   };
 
+  // Analytics: the stage an error is attributed to, advanced as we go.
+  let failureStage: UploadFailureStage = "read";
+  let analyticsBase: {
+    upload_id: string;
+    message_type: MessageType;
+    purpose: UploadMediaParams["purpose"];
+    is_retry: boolean;
+  } | null = null;
+  const startedAt = now();
+  const trackOptions = { ownerId: params.ownerId };
+  const isCancellation = () =>
+    internalController.signal.aborted ||
+    Boolean(params.signal?.aborted) ||
+    (params.sessionGeneration !== undefined &&
+      tokenStorage.getSessionGeneration() !== params.sessionGeneration);
+
   try {
     checkCancelled();
 
@@ -207,6 +237,15 @@ export async function uploadMedia(
       params.mimeType,
       params.fileName,
     );
+
+    analyticsBase = {
+      // One logical upload keeps its clientUploadId across retries.
+      upload_id: params.clientUploadId || generateUUID(),
+      message_type: uploadMessageType(mimeType),
+      purpose: params.purpose,
+      is_retry: Boolean(params.existingStage || params.existingMediaId),
+    };
+    track("media_upload_started", analyticsBase, trackOptions);
 
     // Validate allowed content type
     if (!VALID_MEDIA_CONTENT_TYPES.includes(mimeType)) {
@@ -224,7 +263,7 @@ export async function uploadMedia(
         ? Math.min(params.sizeBytes, MAX_MEDIA_SIZE_BYTES)
         : 1024;
 
-    const clientUploadId = params.clientUploadId || generateUUID();
+    const clientUploadId = analyticsBase.upload_id;
 
     /**
      * R8: the single exit point for every path. Only a `ready` asset is
@@ -238,6 +277,13 @@ export async function uploadMedia(
     const finalize = (asset: MediaAssetResponseDto): MediaAssetResponseDto => {
       checkCancelled();
       if (asset.status === "ready") {
+        if (analyticsBase) {
+          track(
+            "media_upload_completed",
+            { ...analyticsBase, duration_ms: Math.round(now() - startedAt) },
+            trackOptions,
+          );
+        }
         params.onStageChange?.({
           stage: "completed",
           clientUploadId,
@@ -263,12 +309,14 @@ export async function uploadMedia(
     // F9 FIX: If bytes were already transferred, skip authorization and binary transfer!
     // Directly retry backend verification with the existing mediaId
     if (params.existingStage === "transferred" && params.existingMediaId) {
+      failureStage = "completion";
       checkCancelled();
       const verifiedMedia = await mediaApi.completeUpload(params.existingMediaId);
       return finalize(verifiedMedia);
     }
 
     // Step 1: Create upload authorization
+    failureStage = "authorization";
     params.onStageChange?.({
       stage: "authorizing",
       clientUploadId,
@@ -292,6 +340,7 @@ export async function uploadMedia(
 
     // Step 2: Upload directly to storage if required
     if (uploadAuth.upload) {
+      failureStage = "transfer";
       const formData = new FormData();
       if (uploadAuth.upload.fields) {
         Object.entries(uploadAuth.upload.fields).forEach(([key, val]) => {
@@ -337,12 +386,14 @@ export async function uploadMedia(
       });
 
       // Step 3: Complete verification
+      failureStage = "completion";
       const verifiedMedia = await mediaApi.completeUpload(uploadAuth.media.id);
       return finalize(verifiedMedia);
     }
 
     // No transfer needed (deduplicated by clientUploadId). The authorization
     // response does not by itself mean the asset is usable.
+    failureStage = "completion";
     if (uploadAuth.media.status === "pending") {
       // Bytes already exist server-side; ask the backend to verify them.
       params.onStageChange?.({
@@ -354,6 +405,25 @@ export async function uploadMedia(
       return finalize(verifiedMedia);
     }
     return finalize(uploadAuth.media);
+  } catch (error) {
+    // Cancellation (logout, session switch, user abort) is not a failure.
+    if (!isCancellation()) {
+      track(
+        "media_upload_failed",
+        {
+          upload_id: analyticsBase?.upload_id ?? params.clientUploadId ?? "unknown",
+          message_type:
+            analyticsBase?.message_type ??
+            uploadMessageType(params.mimeType ?? ""),
+          purpose: params.purpose,
+          is_retry: analyticsBase?.is_retry ?? false,
+          failure_stage: failureStage,
+          ...describeError(error),
+        },
+        trackOptions,
+      );
+    }
+    throw error;
   } finally {
     if (params.signal) {
       params.signal.removeEventListener("abort", onExternalAbort);

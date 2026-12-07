@@ -3,15 +3,19 @@ import { ConfigContext, ExpoConfig } from "expo/config";
 type AppEnvironment = "development" | "preview" | "production";
 
 const getEnvironment = (): AppEnvironment => {
-  const env = process.env.APP_ENV || process.env.EAS_BUILD_PROFILE;
+  const env =
+    process.env.APP_ENV ||
+    process.env.EXPO_PUBLIC_APP_ENV ||
+    process.env.EAS_BUILD_PROFILE;
   if (env === "production") return "production";
   if (env === "preview") return "preview";
   return "development";
 };
 
-// Extends app.json. google-services.json is not committed: on EAS Build it is
-// provided by the GOOGLE_SERVICES_JSON file environment variable (a path to the
-// uploaded file); locally it falls back to the gitignored copy in the root.
+// Extends app.json. The Firebase config files are not committed: on EAS Build
+// they are provided by the GOOGLE_SERVICES_JSON / GOOGLE_SERVICE_INFO_PLIST
+// file environment variables (paths to the uploaded files); locally they fall
+// back to the gitignored copies in the project root.
 export default ({ config }: ConfigContext): ExpoConfig => {
   const env = getEnvironment();
 
@@ -59,6 +63,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ios: {
       ...config.ios,
       bundleIdentifier: getPackageAndBundleId(),
+      googleServicesFile:
+        process.env.GOOGLE_SERVICE_INFO_PLIST ?? "./GoogleService-Info.plist",
     },
     android: {
       ...config.android,

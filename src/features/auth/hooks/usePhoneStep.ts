@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useRequestOtp } from "./useAuth";
 
+import { track } from "@/core/analytics";
 import { showApiErrorToast } from "@/shared/utils";
 
 export function usePhoneStep(
@@ -17,6 +18,9 @@ export function usePhoneStep(
 
   const { mutate: requestOtp, isPending: isRequestingOtp } = useRequestOtp({
     onSuccess: (data) => {
+      // The challenge API accepted the request; this does not mean an SMS
+      // was delivered.
+      track("otp_requested", { is_resend: false });
       onSuccess(
         data.challengeId,
         data.resendInSeconds,
